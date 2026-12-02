@@ -216,6 +216,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     childAccountKey: (id: string): string | undefined =>
       context().sessions.get(id)?.child?.accountKey,
     holdsSessions: () => context().deps.store.holdsRecords(),
+    loadedQueueRevision: (id: string) => context().sessions.get(id)?.journal.queuedMessages.revision(),
     openConversationCount: () => context().sessions.size,
     /** Its agent is still starting: acquiring its process, or attached but not yet answering. */
     agentStarting: (id: string): boolean => {

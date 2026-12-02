@@ -260,6 +260,7 @@ export function createStructuredMailboxPointerHost(
         return { kind: 'unattached' }
       }
       let outcome: StructuredSessionTurnOutcome
+      let revision: string | undefined
       try {
         outcome = await sendAgentTurn({
           kind: 'structured-session',
@@ -288,6 +289,7 @@ export function createStructuredMailboxPointerHost(
                 throw new StructuredMailObsoleteError()
               }
               owner?.beforeSend(input)
+              revision = input.escalation && host.reads.loadedQueueRevision(input.sessionId)
             },
             ...(input.admitted ? { admitted: input.admitted } : {})
           }
@@ -302,10 +304,22 @@ export function createStructuredMailboxPointerHost(
         throw error
       }
       switch (outcome.kind) {
-        case 'refused':
-          return outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
-            ? { kind: 'unattached' }
-            : { kind: 'refused' }
+        case 'refused': {
+          if (
+            revision !== undefined &&
+            outcome.refusal.code === 'agent_session_operation_invalid' &&
+            outcome.refusal.details?.reason === 'queueTooLarge'
+          ) {
+            return {
+              kind: 'refused',
+              ready: (id) =>
+                id !== input.sessionId ||
+                getStructuredAgentSessionHost()?.reads.loadedQueueRevision(id) !== revision
+            }
+          }
+          const unattached = outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
+          return { kind: unattached ? 'unattached' : 'refused' }
+        }
         case 'queued':
           return { kind: 'queued' }
         case 'sent':
